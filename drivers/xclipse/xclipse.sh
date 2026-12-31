@@ -35,7 +35,7 @@ patch -s -N -p1 -d "$W/radv" < "$W/common.patch" > "$W/patch.log" 2>&1 || echo "
 PKG=pkg-config
 PKGDIR=$W/drm/lib/pkgconfig
 . "$R/drivers/mesa/cross.sh"
-clang -target aarch64-linux-musl -O2 -fPIC -ffreestanding -c "$W/libc.c" -o "$W/lib/libc_more.o"
+clang -target aarch64-linux-musl -O2 -fPIC -ffreestanding -c "$R/drivers/mali/libc.c" -o "$W/lib/libc_more.o"
 "$W/bin/gnuar" csr "$W/lib/libcxxshim.a" "$W/lib/cxx.o" "$W/lib/libc_more.o"
 
 # Build static libdrm with amdgpu enabled (for Samsung sgpu / Xclipse)
