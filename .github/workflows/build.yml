@@ -63,6 +63,7 @@ jobs:
       - name: App and tests
         id: app
         run: |
+          sh drivers/xclipse/xclipse.sh || true
           sh build.sh
           echo "sha256=$(sha256sum build/droidmony.apk | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - name: Licences of the libraries
@@ -90,5 +91,6 @@ jobs:
             build/mesa/*.log
             build/mali/*.log
             build/mali-kirin/*.log
+            build/xclipse/*.log
           retention-days: 7
           if-no-files-found: ignore
