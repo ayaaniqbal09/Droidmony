@@ -31,6 +31,9 @@ fi
 # Apply shared HarmonyOS patches where they fit cleanly (log mismatches without aborting early)
 awk '/^diff /{ on=0; next } /^--- /{ on=$2 ~ /^a\/(meson\.build|src\/compiler\/spirv\/spirv_to_nir\.c|src\/util\/(compress|disk_cache_os|log)\.c|src\/vulkan\/runtime\/vk_device\.c)$/ } on' "$R/drivers/mesa/mesa.patch" > "$W/common.patch"
 patch -s -N -p1 -d "$W/radv" < "$W/common.patch" > "$W/patch.log" 2>&1 || echo "Note: some common.patch hunks skipped (check build/xclipse/patch.log)"
+if [ ! -f "$W/radv/include/vulkan/vulkan_ohos.h" ] && [ -f "$R/build/mesa/mesa/include/vulkan/vulkan_ohos.h" ]; then
+  cp "$R/build/mesa/mesa/include/vulkan/vulkan_ohos.h" "$W/radv/include/vulkan/"
+fi
 
 PKG=pkg-config
 PKGDIR=$W/drm/lib/pkgconfig
