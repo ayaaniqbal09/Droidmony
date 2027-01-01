@@ -38,6 +38,7 @@ fi
 PKG=pkg-config
 PKGDIR=$W/drm/lib/pkgconfig
 . "$R/drivers/mesa/cross.sh"
+sed -i "s/,'-DVK_USE_PLATFORM_OHOS'//g" "$W/cross.ini"
 clang -target aarch64-linux-musl -O2 -fPIC -ffreestanding -c "$R/drivers/mali/libc.c" -o "$W/lib/libc_more.o"
 "$W/bin/gnuar" csr "$W/lib/libcxxshim.a" "$W/lib/cxx.o" "$W/lib/libc_more.o"
 
