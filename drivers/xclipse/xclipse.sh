@@ -38,7 +38,20 @@ fi
 PKG=pkg-config
 PKGDIR=$W/drm/lib/pkgconfig
 . "$R/drivers/mesa/cross.sh"
-sed -i "s/,'-DVK_USE_PLATFORM_OHOS'//g" "$W/cross.ini"
+cat << 'SHIM' > "$W/mallinfo_shim.h"
+#ifndef MSH_MALLINFO_SHIM_H
+#define MSH_MALLINFO_SHIM_H
+#include <stddef.h>
+struct mallinfo {
+  int arena, ordblks, smblks, hblks, hblkhd, usmblks, fsmblks, uordblks, fordblks, keepcost;
+};
+static inline struct mallinfo mallinfo(void) {
+  struct mallinfo m = {0};
+  return m;
+}
+#endif
+SHIM
+sed -i "s|,'-DVK_USE_PLATFORM_OHOS'|,'-include','$W/mallinfo_shim.h'|g" "$W/cross.ini"
 clang -target aarch64-linux-musl -O2 -fPIC -ffreestanding -c "$R/drivers/mali/libc.c" -o "$W/lib/libc_more.o"
 "$W/bin/gnuar" csr "$W/lib/libcxxshim.a" "$W/lib/cxx.o" "$W/lib/libc_more.o"
 
