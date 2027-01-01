@@ -53,7 +53,177 @@ static inline struct mallinfo mallinfo(void) {
 SHIM
 sed -i "s|,'-DVK_USE_PLATFORM_OHOS'|,'-include','$W/mallinfo_shim.h'|g" "$W/cross.ini"
 clang -target aarch64-linux-musl -O2 -fPIC -ffreestanding -c "$R/drivers/mali/libc.c" -o "$W/lib/libc_more.o"
-"$W/bin/gnuar" csr "$W/lib/libcxxshim.a" "$W/lib/cxx.o" "$W/lib/libc_more.o"
+cat << 'ACO' > "$W/aco_cxx_shim.cc"
+#include <stddef.h>
+#include <stdlib.h>
+
+extern "C" void __cxa_pure_virtual() { abort(); }
+
+namespace std {
+struct nothrow_t {};
+void __throw_invalid_argument(const char*) { abort(); }
+
+enum _Rb_tree_color { _S_red = false, _S_black = true };
+struct _Rb_tree_node_base {
+  typedef _Rb_tree_node_base* _Base_ptr;
+  _Rb_tree_color _M_color;
+  _Base_ptr _M_parent, _M_left, _M_right;
+};
+
+static _Rb_tree_node_base* rb_inc(_Rb_tree_node_base* x) noexcept {
+  if (x->_M_right) {
+    x = x->_M_right;
+    while (x->_M_left) x = x->_M_left;
+  } else {
+    _Rb_tree_node_base* y = x->_M_parent;
+    while (x == y->_M_right) { x = y; y = y->_M_parent; }
+    if (x->_M_right != y) x = y;
+  }
+  return x;
+}
+
+static _Rb_tree_node_base* rb_dec(_Rb_tree_node_base* x) noexcept {
+  if (x->_M_color == _S_red && x->_M_parent->_M_parent == x) {
+    x = x->_M_right;
+  } else if (x->_M_left) {
+    _Rb_tree_node_base* y = x->_M_left;
+    while (y->_M_right) y = y->_M_right;
+    x = y;
+  } else {
+    _Rb_tree_node_base* y = x->_M_parent;
+    while (x == y->_M_left) { x = y; y = y->_M_parent; }
+    x = y;
+  }
+  return x;
+}
+
+_Rb_tree_node_base* _Rb_tree_increment(_Rb_tree_node_base* x) noexcept { return rb_inc(x); }
+const _Rb_tree_node_base* _Rb_tree_increment(const _Rb_tree_node_base* x) noexcept {
+  return rb_inc(const_cast<_Rb_tree_node_base*>(x));
+}
+_Rb_tree_node_base* _Rb_tree_decrement(_Rb_tree_node_base* x) noexcept { return rb_dec(x); }
+const _Rb_tree_node_base* _Rb_tree_decrement(const _Rb_tree_node_base* x) noexcept {
+  return rb_dec(const_cast<_Rb_tree_node_base*>(x));
+}
+
+static void rotate_left(_Rb_tree_node_base* const x, _Rb_tree_node_base*& root) noexcept {
+  _Rb_tree_node_base* const y = x->_M_right;
+  x->_M_right = y->_M_left;
+  if (y->_M_left) y->_M_left->_M_parent = x;
+  y->_M_parent = x->_M_parent;
+  if (x == root) root = y;
+  else if (x == x->_M_parent->_M_left) x->_M_parent->_M_left = y;
+  else x->_M_parent->_M_right = y;
+  y->_M_left = x;
+  x->_M_parent = y;
+}
+
+static void rotate_right(_Rb_tree_node_base* const x, _Rb_tree_node_base*& root) noexcept {
+  _Rb_tree_node_base* const y = x->_M_left;
+  x->_M_left = y->_M_right;
+  if (y->_M_right) y->_M_right->_M_parent = x;
+  y->_M_parent = x->_M_parent;
+  if (x == root) root = y;
+  else if (x == x->_M_parent->_M_right) x->_M_parent->_M_right = y;
+  else x->_M_parent->_M_left = y;
+  y->_M_right = x;
+  x->_M_parent = y;
+}
+
+void _Rb_tree_insert_and_rebalance(const bool insert_left, _Rb_tree_node_base* x, _Rb_tree_node_base* p, _Rb_tree_node_base& header) noexcept {
+  _Rb_tree_node_base*& root = header._M_parent;
+  x->_M_parent = p; x->_M_left = 0; x->_M_right = 0; x->_M_color = _S_red;
+  if (insert_left) {
+    p->_M_left = x;
+    if (p == &header) { header._M_parent = x; header._M_right = x; }
+    else if (p == header._M_left) header._M_left = x;
+  } else {
+    p->_M_right = x;
+    if (p == header._M_right) header._M_right = x;
+  }
+  while (x != root && x->_M_parent->_M_color == _S_red) {
+    _Rb_tree_node_base* const xpp = x->_M_parent->_M_parent;
+    if (x->_M_parent == xpp->_M_left) {
+      _Rb_tree_node_base* const y = xpp->_M_right;
+      if (y && y->_M_color == _S_red) {
+        x->_M_parent->_M_color = _S_black; y->_M_color = _S_black; xpp->_M_color = _S_red; x = xpp;
+      } else {
+        if (x == x->_M_parent->_M_right) { x = x->_M_parent; rotate_left(x, root); }
+        x->_M_parent->_M_color = _S_black; xpp->_M_color = _S_red; rotate_right(xpp, root);
+      }
+    } else {
+      _Rb_tree_node_base* const y = xpp->_M_left;
+      if (y && y->_M_color == _S_red) {
+        x->_M_parent->_M_color = _S_black; y->_M_color = _S_black; xpp->_M_color = _S_red; x = xpp;
+      } else {
+        if (x == x->_M_parent->_M_left) { x = x->_M_parent; rotate_right(x, root); }
+        x->_M_parent->_M_color = _S_black; xpp->_M_color = _S_red; rotate_left(xpp, root);
+      }
+    }
+  }
+  root->_M_color = _S_black;
+}
+
+_Rb_tree_node_base* _Rb_tree_rebalance_for_erase(_Rb_tree_node_base* const z, _Rb_tree_node_base& header) noexcept {
+  _Rb_tree_node_base*& root = header._M_parent;
+  _Rb_tree_node_base*& leftmost = header._M_left;
+  _Rb_tree_node_base*& rightmost = header._M_right;
+  _Rb_tree_node_base* y = z;
+  _Rb_tree_node_base* x = 0;
+  _Rb_tree_node_base* x_parent = 0;
+  if (!y->_M_left) x = y->_M_right;
+  else if (!y->_M_right) x = y->_M_left;
+  else { y = y->_M_right; while (y->_M_left) y = y->_M_left; x = y->_M_right; }
+  if (y != z) {
+    z->_M_left->_M_parent = y; y->_M_left = z->_M_left;
+    if (y != z->_M_right) {
+      x_parent = y->_M_parent;
+      if (x) x->_M_parent = y->_M_parent;
+      y->_M_parent->_M_left = x;
+      y->_M_right = z->_M_right; z->_M_right->_M_parent = y;
+    } else x_parent = y;
+    if (root == z) root = y;
+    else if (z->_M_parent->_M_left == z) z->_M_parent->_M_left = y;
+    else z->_M_parent->_M_right = y;
+    y->_M_parent = z->_M_parent;
+    _Rb_tree_color c = y->_M_color; y->_M_color = z->_M_color; z->_M_color = c;
+    y = z;
+  } else {
+    x_parent = y->_M_parent;
+    if (x) x->_M_parent = y->_M_parent;
+    if (root == z) root = x;
+    else if (z->_M_parent->_M_left == z) z->_M_parent->_M_left = x;
+    else z->_M_parent->_M_right = x;
+    if (leftmost == z) leftmost = !z->_M_right ? z->_M_parent : ([]( _Rb_tree_node_base* n){ while(n->_M_left) n=n->_M_left; return n; })(x);
+    if (rightmost == z) rightmost = !z->_M_left ? z->_M_parent : ([]( _Rb_tree_node_base* n){ while(n->_M_right) n=n->_M_right; return n; })(x);
+  }
+  if (y->_M_color != _S_red) {
+    while (x != root && (!x || x->_M_color == _S_black)) {
+      if (x == x_parent->_M_left) {
+        _Rb_tree_node_base* w = x_parent->_M_right;
+        if (w->_M_color == _S_red) { w->_M_color = _S_black; x_parent->_M_color = _S_red; rotate_left(x_parent, root); w = x_parent->_M_right; }
+        if ((!w->_M_left || w->_M_left->_M_color == _S_black) && (!w->_M_right || w->_M_right->_M_color == _S_black)) { w->_M_color = _S_red; x = x_parent; x_parent = x_parent->_M_parent; }
+        else { if (!w->_M_right || w->_M_right->_M_color == _S_black) { w->_M_left->_M_color = _S_black; w->_M_color = _S_red; rotate_right(w, root); w = x_parent->_M_right; } w->_M_color = x_parent->_M_color; x_parent->_M_color = _S_black; if (w->_M_right) w->_M_right->_M_color = _S_black; rotate_left(x_parent, root); break; }
+      } else {
+        _Rb_tree_node_base* w = x_parent->_M_left;
+        if (w->_M_color == _S_red) { w->_M_color = _S_black; x_parent->_M_color = _S_red; rotate_right(x_parent, root); w = x_parent->_M_left; }
+        if ((!w->_M_right || w->_M_right->_M_color == _S_black) && (!w->_M_left || w->_M_left->_M_color == _S_black)) { w->_M_color = _S_red; x = x_parent; x_parent = x_parent->_M_parent; }
+        else { if (!w->_M_left || w->_M_left->_M_color == _S_black) { w->_M_right->_M_color = _S_black; w->_M_color = _S_red; rotate_left(w, root); w = x_parent->_M_left; } w->_M_color = x_parent->_M_color; x_parent->_M_color = _S_black; if (w->_M_left) w->_M_left->_M_color = _S_black; rotate_right(x_parent, root); break; }
+      }
+    }
+    if (x) x->_M_color = _S_black;
+  }
+  return y;
+}
+} // namespace std
+
+void* operator new(size_t n, const std::nothrow_t&) noexcept { return malloc(n ? n : 1); }
+void* operator new[](size_t n, const std::nothrow_t&) noexcept { return malloc(n ? n : 1); }
+void operator delete(void* p, const std::nothrow_t&) noexcept { free(p); }
+void operator delete[](void* p, const std::nothrow_t&) noexcept { free(p); }
+ACO
+clang++ -target aarch64-linux-musl -O2 -fPIC -fno-exceptions -fno-rtti -std=c++20 -nostdinc -isystem "$S/cl" -isystem "$S/include" -c "$W/aco_cxx_shim.cc" -o "$W/lib/aco_cxx_shim.o"
+"$W/bin/gnuar" csr "$W/lib/libcxxshim.a" "$W/lib/cxx.o" "$W/lib/libc_more.o" "$W/lib/aco_cxx_shim.o"
 
 # Build static libdrm with amdgpu enabled (for Samsung sgpu / Xclipse)
 if [ ! -f "$PKGDIR/libdrm.pc" ]; then
