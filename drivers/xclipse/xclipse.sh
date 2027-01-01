@@ -10,7 +10,7 @@ S=$(cd "$SYSROOT" && pwd)
 mkdir -p build/xclipse
 W=$R/build/xclipse
 
-DRM=libdrm-2.4.125
+DRM=libdrm-2.4.133
 OC=$(dirname "$LLD")/rust-objcopy
 mkdir -p "$W/bin" "$W/lib"
 ln -sf "$LLD" "$W/bin/ld.lld"
